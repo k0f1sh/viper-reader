@@ -23,7 +23,11 @@ export class ArticleBrowserController {
   private state: ArticleBrowserState;
   private pendingRequest: ShowArticleBrowserRequest | null = null;
   private isVisible = false;
+  private focusOnShow = false;
+  private isAttached = false;
   private resetHistoryAfterLoad = false;
+  private loadGeneration = 0;
+  private awaitingPage = false;
   private loadedThreadId: string | null = null;
 
   constructor(
@@ -52,7 +56,13 @@ export class ArticleBrowserController {
     const bounds = clampBounds(request.bounds, this.owner.getContentBounds());
     const safeUrl = parseInternalArticleUrl(request.url, this.screenshotMode);
     const isSameThread = this.state.threadId === request.threadId;
+    this.focusOnShow = request.focusOnShow === true;
     this.isVisible = true;
+    if (!isSameThread) {
+      this.loadGeneration += 1;
+      this.awaitingPage = true;
+      this.hideNativeView();
+    }
     this.state = {
       ...this.state,
       threadId: request.threadId,
@@ -71,7 +81,7 @@ export class ArticleBrowserController {
       return this.state;
     }
 
-    if (isSameThread && this.view?.webContents.getURL()) {
+    if (isSameThread && this.loadedThreadId === request.threadId && this.view?.webContents.getURL()) {
       this.pendingRequest = null;
       this.view.setBounds(bounds);
       this.blocker.syncForUrl(this.view.webContents.getURL());
@@ -103,6 +113,7 @@ export class ArticleBrowserController {
   }
 
   hide(): void {
+    this.focusOnShow = false;
     this.isVisible = false;
     this.hideNativeView();
     this.focusOwner();
@@ -192,12 +203,16 @@ export class ArticleBrowserController {
     if (!this.view) {
       return;
     }
-    this.owner.contentView.removeChildView(this.view);
+    if (this.isAttached) this.owner.contentView.removeChildView(this.view);
+    this.isAttached = false;
     this.view.webContents.close();
     this.view = null;
   }
 
   private async load(request: ShowArticleBrowserRequest): Promise<void> {
+    const generation = ++this.loadGeneration;
+    this.awaitingPage = true;
+    this.hideNativeView();
     const view = this.ensureView();
     view.setBounds(clampBounds(request.bounds, this.owner.getContentBounds()));
     this.blocker.syncForUrl(request.url);
@@ -219,8 +234,12 @@ export class ArticleBrowserController {
 
     try {
       await view.webContents.loadURL(request.url);
+      if (generation !== this.loadGeneration) return;
+      this.awaitingPage = false;
+      this.showNativeView();
+      this.sendState();
     } catch (error) {
-      if (this.state.threadId !== request.threadId) {
+      if (generation !== this.loadGeneration) {
         return;
       }
       this.state = {
@@ -252,10 +271,13 @@ export class ArticleBrowserController {
     });
     view.setBackgroundColor("#ffffff");
     view.setVisible(false);
-    this.owner.contentView.addChildView(view);
     this.view = view;
 
     const contents = view.webContents;
+    // Loading pages can acquire focus even after their native view is hidden.
+    contents.on("focus", () => {
+      if (!this.isVisible || this.awaitingPage || this.state.error) this.focusOwner();
+    });
     contents.on("before-input-event", (event, input) => {
       const key = input.key.toLowerCase();
       const hasNoModifiers =
@@ -270,9 +292,7 @@ export class ArticleBrowserController {
       if (input.type === "keyDown" && hasNoModifiers && (key === "j" || key === "k")) {
         event.preventDefault();
         this.focusOwner();
-        const keyCode = key === "j" ? "J" : "K";
-        this.owner.webContents.sendInputEvent({ type: "keyDown", keyCode });
-        this.owner.webContents.sendInputEvent({ type: "keyUp", keyCode });
+        this.owner.webContents.send("article-browser:navigate-thread", key);
         return;
       }
       if (isPlainKeyDown && (key === "n" || key === "p")) {
@@ -398,13 +418,30 @@ export class ArticleBrowserController {
   }
 
   private showNativeView(): void {
-    if (this.view && this.isVisible && !this.state.error) {
+    if (this.view && this.isVisible && !this.awaitingPage && !this.state.error) {
+      const ownerHadFocus = this.owner.webContents.isFocused();
+      if (!this.isAttached) {
+        this.owner.contentView.addChildView(this.view);
+        this.isAttached = true;
+      }
       this.view.setVisible(true);
+      if (this.focusOnShow) {
+        this.focusOnShow = false;
+        this.view.webContents.focus();
+      } else if (ownerHadFocus) {
+        this.focusOwner();
+      }
     }
   }
 
   private hideNativeView(): void {
+    const hadFocus = this.view?.webContents.isFocused() ?? false;
     this.view?.setVisible(false);
+    if (this.view && this.isAttached) {
+      this.owner.contentView.removeChildView(this.view);
+      this.isAttached = false;
+    }
+    if (hadFocus) this.focusOwner();
   }
 
   private focusOwner(): void {

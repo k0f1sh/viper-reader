@@ -67,12 +67,15 @@ export type ViperReaderApi = {
   retryArticleBrowserBlocker: () => Promise<ArticleBrowserState>;
   getArticleBrowserState: () => Promise<ArticleBrowserState>;
   onArticleBrowserState: (callback: (state: ArticleBrowserState) => void) => () => void;
+  onArticleBrowserNavigateThread: (callback: (key: "j" | "k") => void) => () => void;
   onToggleArticleBrowserExpanded: (callback: () => void) => () => void;
   regenerateThreadTitle: (threadId: string) => Promise<ThreadDetail | null>;
   generateThreadResponses: (threadId: string, force: boolean) => Promise<ThreadGenerationStartResult>;
   postMessage: (threadId: string, name: string, mail: string, body: string) => Promise<ThreadDetail | null>;
   generateReplies: (threadId: string) => Promise<ThreadDetail | null>;
+  setThreadLiked: (threadId: string, isLiked: boolean) => Promise<string | null>;
   toggleFavorite: (threadId: string, isFavorite: boolean) => Promise<void>;
+  listLikedThreads: (page: number) => Promise<ThreadListPage>;
   listFavoriteThreads: () => Promise<ThreadListItem[]>;
   setThreadRead: (threadId: string, isRead: boolean) => Promise<void>;
   markFeedRead: (feedId: string) => Promise<void>;
@@ -158,6 +161,13 @@ const api: ViperReaderApi = {
     ipcRenderer.on("article-browser:state", listener);
     return () => ipcRenderer.removeListener("article-browser:state", listener);
   },
+  onArticleBrowserNavigateThread: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, key: unknown) => {
+      if (key === "j" || key === "k") callback(key);
+    };
+    ipcRenderer.on("article-browser:navigate-thread", listener);
+    return () => ipcRenderer.removeListener("article-browser:navigate-thread", listener);
+  },
   onToggleArticleBrowserExpanded: (callback) => {
     const listener = () => callback();
     ipcRenderer.on("article-browser:toggle-expanded", listener);
@@ -167,7 +177,9 @@ const api: ViperReaderApi = {
   generateThreadResponses: (threadId, force) => ipcRenderer.invoke("threads:generate", threadId, force),
   postMessage: (threadId, name, mail, body) => ipcRenderer.invoke("threads:post", threadId, name, mail, body),
   generateReplies: (threadId) => ipcRenderer.invoke("threads:generate-replies", threadId),
+  setThreadLiked: (threadId, isLiked) => ipcRenderer.invoke("threads:set-liked", threadId, isLiked),
   toggleFavorite: (threadId, isFavorite) => ipcRenderer.invoke("threads:toggle-favorite", threadId, isFavorite),
+  listLikedThreads: (page) => ipcRenderer.invoke("threads:list-liked", page),
   listFavoriteThreads: () => ipcRenderer.invoke("threads:list-favorites"),
   setThreadRead: (threadId, isRead) => ipcRenderer.invoke("threads:set-read", threadId, isRead),
   markFeedRead: (feedId) => ipcRenderer.invoke("feeds:mark-read", feedId),
