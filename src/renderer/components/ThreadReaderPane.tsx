@@ -7,6 +7,7 @@ import { ShareThreadButton } from "./ShareThreadButton";
 import { formatArticleTags } from "../../shared/articleTags";
 
 type ThreadReaderPaneProps = {
+  showHeader?: boolean;
   browserContent?: ReactNode;
  domainRegistered: boolean; domainSaving: boolean; domainMessage: string; onRegisterDomain: () => void;
   canRunCommandHook: boolean;
@@ -26,6 +27,7 @@ type ThreadReaderPaneProps = {
   readMarkerNo: number | null;
   extractedPostId: string | null;
   replyBodyRef: RefObject<HTMLTextAreaElement | null>;
+  onToggleLike: () => void;
   onToggleFavorite: () => void;
   onRegenerateThreadTitle: () => void;
   onGenerateResponses: (force?: boolean) => void;
@@ -52,7 +54,7 @@ type ThreadReaderPaneProps = {
   onToggleWritePanel: () => void;
 };
 
-export function ThreadReaderPane({ browserContent, domainRegistered, domainSaving, domainMessage, onRegisterDomain,
+export function ThreadReaderPane({ showHeader = true, browserContent, domainRegistered, domainSaving, domainMessage, onRegisterDomain,
   canRunCommandHook,
   commandHookRunning,
   onRunCommandHook,
@@ -71,6 +73,7 @@ export function ThreadReaderPane({ browserContent, domainRegistered, domainSavin
   extractedPostId,
   replyBodyRef,
   onToggleFavorite,
+  onToggleLike,
   onRegenerateThreadTitle,
   onGenerateResponses,
   onGenerateReplies,
@@ -119,7 +122,7 @@ export function ThreadReaderPane({ browserContent, domainRegistered, domainSavin
     <section className="thread-body-pane" aria-label="スレ本文">
       {selectedThread ? (
         <section className="thread-reader-pane" aria-label="スレ本文">
-          <div className="thread-header">
+          <div className="thread-header" id="thread-header" hidden={!showHeader}>
             <div>
               <div className="thread-heading">{selectedThread.threadTitle}</div>
               {!isLocal ? <div className="original-title">元記事: {selectedThread.originalTitle}</div> : null}
@@ -157,6 +160,9 @@ export function ThreadReaderPane({ browserContent, domainRegistered, domainSavin
                 title={selectedThread.isFavorite ? "お気に入り解除" : "お気に入りに追加"}
               >
                 {selectedThread.isFavorite ? "★ お気に入り解除" : "☆ お気に入り登録"}
+              </button>
+              <button type="button" className={`deep-dive-button favorite-button ${selectedThread.likedAt ? "is-favorite-active" : ""}`} onClick={onToggleLike} aria-pressed={!!selectedThread.likedAt} title="いいね切替 (v)">
+                {selectedThread.likedAt ? "♥ いいね済み" : "♡ いいね"}
               </button>
               <ShareThreadButton key={selectedThread.id} thread={selectedThread} />
               {!isLocal && selectedThread.posts.length <= 1 ? (
