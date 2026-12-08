@@ -23,6 +23,7 @@
     "package:win": "npm run build && electron-builder --win dir --publish never",
     "install:local": "npm run package:linux -- --config.electronDist=node_modules/electron/dist && bash scripts/install-local.sh",
     "test": "npm run build:main && node --test tests/*.test.mjs",
+    "test:sandbox": "npm run build:main && electron tests/fixtures/electron-sandbox",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.main.json --noEmit",
     "resident-prompt": "node scripts/feed-resident-prompt.mjs"
   },

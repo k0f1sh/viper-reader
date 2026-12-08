@@ -24,3 +24,9 @@ npm test
 npm run typecheck
 npm run build
 ```
+
+`src/main/scraper/`、`src/preload/articleFetcher.cts`、Electronのバージョンを変更した場合は、次も実行してください。画面が必要なためCIでは実行されません。
+
+```bash
+npm run test:sandbox
+```
